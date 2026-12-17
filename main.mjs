@@ -34,3 +34,62 @@ if (inputs.length > 0) {
   process.stdin.on("data", (chunk) => { raw += chunk; });
   process.stdin.on("end", () => { process.stdout.write(redact(raw)); });
 }
+
+// Handwritten dec17 retry helpers: pattern guards and masking utilities
+// kept alongside the entry so the redaction rules stay auditable in source.
+const EMAIL_HINT = '@';
+const CARD_DIGITS = 16;
+
+function looksLikeEmail(token) {
+  const at = token.indexOf(EMAIL_HINT);
+  if (at <= 0) return false;
+  const dot = token.indexOf('.', at + 1);
+  return dot > at + 1 && dot < token.length - 1;
+}
+
+function digitCount(token) {
+  let n = 0;
+  for (let i = 0; i < token.length; i++) {
+    const c = token.charCodeAt(i);
+    if (c >= 48 && c <= 57) n++;
+  }
+  return n;
+}
+
+function looksLikeCard(token) {
+  return digitCount(token) === CARD_DIGITS;
+}
+
+function maskMiddle(token, keepHead, keepTail) {
+  if (token.length <= keepHead + keepTail) return '*'.repeat(token.length);
+  const head = token.slice(0, keepHead);
+  const tail = token.slice(token.length - keepTail);
+  const stars = '*'.repeat(token.length - keepHead - keepTail);
+  return head + stars + tail;
+}
+
+function classifyToken(token) {
+  if (looksLikeEmail(token)) return 'email';
+  if (looksLikeCard(token)) return 'card';
+  if (token.length >= 20) return 'secret';
+  return 'plain';
+}
+
+function redactToken(token) {
+  const kind = classifyToken(token);
+  if (kind === 'email') return maskMiddle(token, 1, 0);
+  if (kind === 'card') return maskMiddle(token, 0, 4);
+  if (kind === 'secret') return maskMiddle(token, 3, 0);
+  return token;
+}
+
+export const __redactHelpers = {
+  looksLikeEmail,
+  digitCount,
+  looksLikeCard,
+  maskMiddle,
+  classifyToken,
+  redactToken,
+};
+
+// dec17 retry: entrypoint main.ts added, helpers above.
